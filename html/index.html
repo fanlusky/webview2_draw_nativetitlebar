@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Webview2 Draw Native Titlebar</title>
+  <link rel="icon" type="image/x-icon" href="./assets/msime.ico">
+  <style>
+    :root {
+      --accent-color: #8E8CD8;
+      --bg-color: rgba(22, 22, 22);
+      --sidebar-bg: rgba(25, 25, 25, 0.7);
+      --sidebar-hover: rgba(255, 255, 255, 0.08);
+      --item-active-hover: rgba(255, 255, 255, 0.06);
+      --text-color: #f3f3f3;
+      --border-color: rgba(255, 255, 255, 0.08);
+      --card-bg: rgba(38, 38, 38, 0.5);
+      --titlebar-height: 32px;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      background: var(--bg-color);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .titlebar {
+      height: var(--titlebar-height);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-left: 12px;
+      color: var(--text-color);
+      -webkit-app-region: drag;
+    }
+
+    .titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .window-title {
+      font-size: 12px;
+      font-weight: 400;
+      letter-spacing: 0.2px;
+      opacity: 0.92;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .window-controls {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      -webkit-app-region: no-drag;
+    }
+
+    .window-button {
+      width: 42px;
+      height: var(--titlebar-height);
+      border: none;
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: default;
+      color: inherit;
+      position: relative;
+    }
+
+    .window-button.is-hidden {
+      display: none;
+    }
+
+    .window-icon {
+      width: 9px;
+      height: 10px;
+      display: block;
+      pointer-events: none;
+      object-fit: contain;
+    }
+
+    .window-button:hover,
+    .window-button.host-hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .window-button.close:hover,
+    .window-button.close.host-hover {
+      background: #c42b1c;
+      color: #ffffff;
+    }
+
+    .window-button:active,
+    .window-button.host-active {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .window-button.close:active,
+    .window-button.close.host-active {
+      background: #a72216;
+    }
+
+    .window-button[data-tooltip]::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      left: 50%;
+      top: calc(100% + 2px);
+      transform: translateX(-50%);
+      padding: 2px 4px;
+      border-radius: 2px;
+      background: rgba(22, 22, 22, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f3f3f3;
+      font-size: 10px;
+      line-height: 1.2;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 120ms ease, transform 120ms ease;
+      transform-origin: top center;
+      z-index: 10;
+    }
+
+    .window-button[data-tooltip]:hover::after,
+    .window-button.host-hover[data-tooltip]::after {
+      opacity: 1;
+      transform: translateX(-50%) translateY(2px);
+      transition-delay: 500ms;
+    }
+
+    .window-controls.window-controls-click-reset .window-button:hover,
+    .window-controls.window-controls-click-reset .window-button.close:hover,
+    .window-controls.window-controls-click-reset .window-button:active,
+    .window-controls.window-controls-click-reset .window-button.close:active {
+      background: transparent;
+      color: inherit;
+    }
+
+    .window-controls.window-controls-click-reset .window-button[data-tooltip]::after,
+    .window-controls.window-controls-click-reset .window-button[data-tooltip]:hover::after {
+      opacity: 0;
+      transform: translateX(-50%);
+      transition-delay: 0s;
+    }
+
+    .resize-hit-active .window-controls {
+      pointer-events: none;
+    }
+
+    .resize-hit-active .window-button:hover,
+    .resize-hit-active .window-button.close:hover,
+    .resize-hit-active .window-button:active,
+    .resize-hit-active .window-button.close:active {
+      background: transparent;
+      color: inherit;
+    }
+
+    .resize-hit-active .window-button[data-tooltip]::after {
+      opacity: 0;
+      transform: translateX(-50%);
+      transition-delay: 0s;
+    }
+
+    /* main 区域 */
+    .main {
+      background-color: rgba(25, 25, 25, 0.6);
+      width: 100%;
+      flex: 1;
+    }
+  </style>
+</head>
+
+<body>
+  <header class="titlebar">
+    <div class="titlebar-left">
+      <span class="window-title">Webview2 Draw Native Titlebar</span>
+    </div>
+    <div class="titlebar-right window-controls" aria-label="Window controls">
+      <button id="btn-minimize" class="window-button minimize" aria-label="Minimize window" data-tooltip="Minimize">
+        <img class="window-icon" src="./assets/minimize.svg" alt="" />
+      </button>
+      <button id="btn-maximize" class="window-button maximize" aria-label="Maximize window" data-tooltip="Maximize">
+        <img class="window-icon" src="./assets/maximize.svg" alt="" />
+      </button>
+      <button id="btn-restore" class="window-button restore is-hidden" aria-label="Restore window"
+        data-tooltip="Restore">
+        <img class="window-icon" src="./assets/restore.svg" alt="" />
+      </button>
+      <button id="btn-close" class="window-button close" aria-label="Close window" data-tooltip="Close">
+        <img class="window-icon" src="./assets/close.svg" alt="" />
+      </button>
+    </div>
+  </header>
+  <div class="main">
+    <!-- 空白页面 -->
+  </div>
+
+  <script>
+    const RESIZE_BORDER = 4;
+    const WINDOW_CONTROLS_RESIZE_BORDER = 2;
+
+    const titlebarDragState = {
+      isDraggingFromTitlebar: false,
+      suspendCursorSyncUntilMouseMove: false
+    };
+
+    const windowState = {
+      isMaximized: false
+    };
+
+    let onWindowStateChanged = null;
+
+    function safeParseJson(value) {
+      try {
+        return JSON.parse(value);
+      } catch {
+        return null;
+      }
+    }
+
+    function postWebViewMessage(payload) {
+      if (!window.chrome || !window.chrome.webview) {
+        return;
+      }
+
+      window.chrome.webview.postMessage(JSON.stringify(payload));
+    }
+
+    function applyMaximizeRestoreState() {
+      const maximizeBtn = document.getElementById('btn-maximize');
+      const restoreBtn = document.getElementById('btn-restore');
+
+      if (!(maximizeBtn instanceof HTMLElement) || !(restoreBtn instanceof HTMLElement)) {
+        return;
+      }
+
+      maximizeBtn.classList.toggle('is-hidden', windowState.isMaximized);
+      restoreBtn.classList.toggle('is-hidden', !windowState.isMaximized);
+    }
+
+    function setWindowMaximized(isMaximized) {
+      windowState.isMaximized = isMaximized;
+      applyMaximizeRestoreState();
+
+      if (typeof onWindowStateChanged === 'function') {
+        onWindowStateChanged(isMaximized);
+      }
+    }
+
+    function setupWindowStateSync() {
+      if (!window.chrome || !window.chrome.webview) {
+        return;
+      }
+
+      window.chrome.webview.addEventListener('message', (event) => {
+        const payload = typeof event.data === 'string' ? safeParseJson(event.data) : event.data;
+        if (!payload || typeof payload !== 'object' || payload.type !== 'windowState') {
+          return;
+        }
+
+        const nextState = payload.data;
+        if (typeof nextState === 'boolean') {
+          setWindowMaximized(nextState);
+          return;
+        }
+
+        if (typeof nextState === 'string') {
+          setWindowMaximized(nextState === 'maximized');
+          return;
+        }
+
+        if (nextState && typeof nextState.isMaximized === 'boolean') {
+          setWindowMaximized(nextState.isMaximized);
+        }
+      });
+    }
+
+    function setupTitlebarButtons() {
+      const minimizeBtn = document.getElementById('btn-minimize');
+      const maximizeBtn = document.getElementById('btn-maximize');
+      const restoreBtn = document.getElementById('btn-restore');
+      const closeBtn = document.getElementById('btn-close');
+      const windowControls = document.querySelector('.window-controls');
+      let minimizeMessageTimer = null;
+
+      function postWindowMessage(value) {
+        postWebViewMessage({
+          type: 'windowControl',
+          data: value
+        });
+      }
+
+      function getActiveMaxButton() {
+        if (windowState.isMaximized && restoreBtn instanceof HTMLElement) {
+          return restoreBtn;
+        }
+
+        if (maximizeBtn instanceof HTMLElement) {
+          return maximizeBtn;
+        }
+
+        return null;
+      }
+
+      function postMaximizeButtonRect() {
+        const activeBtn = getActiveMaxButton();
+        if (!activeBtn) {
+          return;
+        }
+
+        const rect = activeBtn.getBoundingClientRect();
+        postWebViewMessage({
+          type: 'maximizeButtonRect',
+          data: {
+            x: rect.left,
+            y: rect.top,
+            width: rect.width,
+            height: rect.height,
+            dpr: window.devicePixelRatio || 1
+          }
+        });
+      }
+
+      function restoreWindowControlsHoverState() {
+        if (windowControls instanceof HTMLElement) {
+          windowControls.classList.remove('window-controls-click-reset');
+        }
+      }
+
+      if (windowControls instanceof HTMLElement) {
+        windowControls.addEventListener('mouseenter', restoreWindowControlsHoverState);
+      }
+
+      onWindowStateChanged = function () {
+        if (windowControls instanceof HTMLElement) {
+          windowControls.classList.remove('window-controls-click-reset');
+        }
+
+        if (maximizeBtn instanceof HTMLElement) {
+          maximizeBtn.classList.remove('host-hover', 'host-active');
+          maximizeBtn.blur();
+        }
+
+        if (restoreBtn instanceof HTMLElement) {
+          restoreBtn.classList.remove('host-hover', 'host-active');
+          restoreBtn.blur();
+        }
+
+        applyMaximizeRestoreState();
+        postMaximizeButtonRect();
+      };
+
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.addEventListener('message', (event) => {
+          const payload = typeof event.data === 'string' ? safeParseJson(event.data) : event.data;
+          if (!payload || typeof payload !== 'object' || payload.type !== 'maxButtonEvent') {
+            return;
+          }
+
+          const eventType = payload.data && payload.data.event;
+          if (typeof eventType !== 'string') {
+            return;
+          }
+
+          const activeBtn = getActiveMaxButton();
+          if (!activeBtn) {
+            return;
+          }
+
+          if (eventType === 'enter') {
+            if (windowControls instanceof HTMLElement) {
+              windowControls.classList.remove('window-controls-click-reset');
+            }
+            activeBtn.classList.add('host-hover');
+            return;
+          }
+
+          if (eventType === 'leave') {
+            activeBtn.classList.remove('host-hover', 'host-active');
+            return;
+          }
+
+          if (eventType === 'down') {
+            activeBtn.classList.add('host-hover', 'host-active');
+            return;
+          }
+
+          if (eventType === 'up') {
+            activeBtn.classList.remove('host-active');
+            if (windowState.isMaximized) {
+              postWindowMessage('restore');
+            } else {
+              postWindowMessage('maximize');
+            }
+          }
+        });
+      }
+
+      if (minimizeBtn instanceof HTMLElement) {
+        minimizeBtn.addEventListener('click', () => {
+          if (windowControls instanceof HTMLElement) {
+            windowControls.classList.add('window-controls-click-reset');
+          }
+
+          minimizeBtn.blur();
+
+          if (minimizeMessageTimer !== null) {
+            window.clearTimeout(minimizeMessageTimer);
+          }
+
+          minimizeMessageTimer = window.setTimeout(() => {
+            postWindowMessage('minimize');
+            minimizeMessageTimer = null;
+          }, 100);
+        });
+      }
+
+      if (maximizeBtn instanceof HTMLElement) {
+        maximizeBtn.addEventListener('click', () => {
+          postWindowMessage('maximize');
+        });
+      }
+
+      if (restoreBtn instanceof HTMLElement) {
+        restoreBtn.addEventListener('click', () => {
+          postWindowMessage('restore');
+        });
+      }
+
+      if (closeBtn instanceof HTMLElement) {
+        closeBtn.addEventListener('click', () => {
+          postWindowMessage('close');
+        });
+      }
+
+      postMaximizeButtonRect();
+
+      if ((maximizeBtn instanceof HTMLElement || restoreBtn instanceof HTMLElement) &&
+        typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(() => postMaximizeButtonRect());
+
+        if (maximizeBtn instanceof HTMLElement) {
+          observer.observe(maximizeBtn);
+        }
+
+        if (restoreBtn instanceof HTMLElement) {
+          observer.observe(restoreBtn);
+        }
+      }
+
+      window.addEventListener('resize', postMaximizeButtonRect);
+
+      applyMaximizeRestoreState();
+      if (typeof onWindowStateChanged === 'function') {
+        onWindowStateChanged(windowState.isMaximized);
+      }
+    }
+
+    function setupTitlebarDrag() {
+      const titlebar = document.querySelector('.titlebar');
+      if (!(titlebar instanceof HTMLElement)) {
+        return;
+      }
+
+      let pendingDragStart = null;
+      const dragStartThreshold = 2;
+
+      function postWindowMessage(value) {
+        postWebViewMessage({
+          type: 'windowControl',
+          data: value
+        });
+      }
+
+      function clearPendingDragStart() {
+        pendingDragStart = null;
+      }
+
+      function isInWindowControlsArea(clientX, clientY) {
+        const controls = document.querySelector('.window-controls');
+        if (!(controls instanceof HTMLElement)) {
+          return false;
+        }
+
+        const rect = controls.getBoundingClientRect();
+        return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+      }
+
+      titlebar.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) {
+          return;
+        }
+
+        const target = e.target instanceof HTMLElement ? e.target : null;
+        if (target && target.closest('.window-controls')) {
+          return;
+        }
+
+        let isOnResizeBorder = false;
+        if (!windowState.isMaximized) {
+          const activeBorder = isInWindowControlsArea(e.clientX, e.clientY)
+            ? WINDOW_CONTROLS_RESIZE_BORDER
+            : RESIZE_BORDER;
+
+          isOnResizeBorder =
+            e.clientX <= RESIZE_BORDER ||
+            e.clientX >= window.innerWidth - activeBorder ||
+            e.clientY <= activeBorder ||
+            e.clientY >= window.innerHeight - RESIZE_BORDER;
+        }
+
+        if (isOnResizeBorder || e.detail > 1) {
+          return;
+        }
+
+        clearPendingDragStart();
+        pendingDragStart = { startX: e.clientX, startY: e.clientY };
+      });
+
+      titlebar.addEventListener('mousemove', (e) => {
+        if (!pendingDragStart || e.buttons !== 1) {
+          return;
+        }
+
+        const deltaX = Math.abs(e.clientX - pendingDragStart.startX);
+        const deltaY = Math.abs(e.clientY - pendingDragStart.startY);
+        if (deltaX + deltaY < dragStartThreshold) {
+          return;
+        }
+
+        pendingDragStart = null;
+        titlebarDragState.isDraggingFromTitlebar = true;
+        titlebarDragState.suspendCursorSyncUntilMouseMove = true;
+
+        postWebViewMessage({
+          type: 'dragStart'
+        });
+      });
+
+      titlebar.addEventListener('mouseup', clearPendingDragStart);
+
+      titlebar.addEventListener('dblclick', (e) => {
+        if (e.button !== 0) {
+          return;
+        }
+
+        const target = e.target instanceof HTMLElement ? e.target : null;
+        if (target && target.closest('.window-controls')) {
+          return;
+        }
+
+        clearPendingDragStart();
+
+        let isOnResizeBorder = false;
+        if (!windowState.isMaximized) {
+          const activeBorder = isInWindowControlsArea(e.clientX, e.clientY)
+            ? WINDOW_CONTROLS_RESIZE_BORDER
+            : RESIZE_BORDER;
+
+          isOnResizeBorder =
+            e.clientX <= RESIZE_BORDER ||
+            e.clientX >= window.innerWidth - activeBorder ||
+            e.clientY <= activeBorder ||
+            e.clientY >= window.innerHeight - RESIZE_BORDER;
+        }
+
+        if (isOnResizeBorder) {
+          return;
+        }
+
+        if (windowState.isMaximized) {
+          postWindowMessage('restore');
+        } else {
+          postWindowMessage('maximize');
+        }
+      });
+    }
+
+    function setupResizeHitTest() {
+      let lastCursor = '';
+      let lastPointer = null;
+      let resizeUiBlocked = false;
+
+      function isInWindowControlsArea(clientX, clientY) {
+        const controls = document.querySelector('.window-controls');
+        if (!(controls instanceof HTMLElement)) {
+          return false;
+        }
+
+        const rect = controls.getBoundingClientRect();
+        return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+      }
+
+      function getHitTest(clientX, clientY) {
+        if (windowState.isMaximized) {
+          return 'client';
+        }
+
+        const isInWindowControls = isInWindowControlsArea(clientX, clientY);
+        const topBorder = isInWindowControls ? WINDOW_CONTROLS_RESIZE_BORDER : RESIZE_BORDER;
+        return clientY <= topBorder ? 'top' : 'client';
+      }
+
+      function getCursor(hit) {
+        return hit === 'top' ? 'ns-resize' : '';
+      }
+
+      function setCursor(cursor) {
+        if (cursor === lastCursor) {
+          return;
+        }
+
+        const elements = document.querySelectorAll(
+          'html, body, .titlebar, .titlebar *, .window-controls, .window-controls *'
+        );
+
+        elements.forEach((element) => {
+          element.style.cursor = cursor;
+        });
+
+        lastCursor = cursor;
+      }
+
+      function setResizeUiBlocked(blocked) {
+        if (blocked === resizeUiBlocked) {
+          return;
+        }
+
+        document.documentElement.classList.toggle('resize-hit-active', blocked);
+        document.body.classList.toggle('resize-hit-active', blocked);
+        resizeUiBlocked = blocked;
+      }
+
+      function updateCursorFromPoint(clientX, clientY) {
+        const hit = getHitTest(clientX, clientY);
+        const cursor = getCursor(hit);
+
+        if (hit === 'client') {
+          setResizeUiBlocked(false);
+          setCursor('');
+          return;
+        }
+
+        setResizeUiBlocked(true);
+        setCursor(cursor);
+      }
+
+      function clearResizeCursorState() {
+        setResizeUiBlocked(false);
+        setCursor('');
+      }
+
+      document.addEventListener('mousemove', (e) => {
+        lastPointer = { clientX: e.clientX, clientY: e.clientY };
+        titlebarDragState.suspendCursorSyncUntilMouseMove = false;
+        updateCursorFromPoint(e.clientX, e.clientY);
+      });
+
+      document.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) {
+          return;
+        }
+
+        const hit = getHitTest(e.clientX, e.clientY);
+        if (hit === 'client') {
+          return;
+        }
+
+        postWebViewMessage({
+          type: 'resizeStart',
+          data: hit
+        });
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        if (e.button !== 0) {
+          return;
+        }
+
+        lastPointer = { clientX: e.clientX, clientY: e.clientY };
+
+        if (titlebarDragState.isDraggingFromTitlebar) {
+          titlebarDragState.isDraggingFromTitlebar = false;
+          clearResizeCursorState();
+          return;
+        }
+
+        if (titlebarDragState.suspendCursorSyncUntilMouseMove) {
+          clearResizeCursorState();
+          return;
+        }
+
+        updateCursorFromPoint(e.clientX, e.clientY);
+      });
+
+      document.addEventListener('mouseleave', () => {
+        setResizeUiBlocked(false);
+        setCursor('');
+      });
+
+      window.addEventListener('blur', () => {
+        setResizeUiBlocked(false);
+        setCursor('');
+      });
+
+      window.addEventListener('resize', () => {
+        if (!lastPointer) {
+          return;
+        }
+
+        if (titlebarDragState.suspendCursorSyncUntilMouseMove) {
+          clearResizeCursorState();
+          return;
+        }
+
+        updateCursorFromPoint(lastPointer.clientX, lastPointer.clientY);
+      });
+    }
+
+    function initializeTitlebar() {
+      setupWindowStateSync();
+      setupTitlebarButtons();
+      setupTitlebarDrag();
+      setupResizeHitTest();
+    }
+
+    document.addEventListener('DOMContentLoaded', initializeTitlebar);
+  </script>
+</body>
+
+</html>
