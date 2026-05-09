@@ -40,6 +40,8 @@
       padding-left: 12px;
       color: var(--text-color);
       -webkit-app-region: drag;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     .titlebar-left {
@@ -64,6 +66,8 @@
       align-items: center;
       gap: 2px;
       -webkit-app-region: no-drag;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     .window-button {
@@ -77,6 +81,8 @@
       cursor: default;
       color: inherit;
       position: relative;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     .window-button.is-hidden {
@@ -508,6 +514,8 @@
           return;
         }
 
+        e.preventDefault();
+
         let isOnResizeBorder = false;
         if (!windowState.isMaximized) {
           const activeBorder = isInWindowControlsArea(e.clientX, e.clientY)
@@ -560,6 +568,8 @@
         if (target && target.closest('.window-controls')) {
           return;
         }
+
+        e.preventDefault();
 
         clearPendingDragStart();
 

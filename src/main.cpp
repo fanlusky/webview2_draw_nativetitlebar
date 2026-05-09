@@ -18,16 +18,19 @@ using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 using json = nlohmann::json;
 
-constexpr UINT_PTR TIMER_ID_MOVE_WEBVIEW_SETTINGS = 1;
+constexpr UINT_PTR TIMER_ID_MOVE_WEBVIEW2_DRAW_NATIVE_TITLEBAR = 1;
 
 namespace
 {
-constexpr wchar_t kWindowClassName[] = L"SettingsWindowStandalone";
-constexpr wchar_t kWindowTitle[] = L"Settings Window";
-constexpr int kWindowWidth = 980;
-constexpr int kWindowHeight = 720;
-constexpr wchar_t kSettingsHostName[] = L"imesettings";
-constexpr wchar_t kSettingsDistFolderPath[] =
+constexpr wchar_t kWebView2DrawNativeTitlebarWindowClassName[] =
+    L"WebView2DrawNativeTitlebarWindow";
+constexpr wchar_t kWebView2DrawNativeTitlebarWindowTitle[] =
+    L"WebView2 Draw Native Titlebar";
+constexpr int kWebView2DrawNativeTitlebarWindowWidth = 980;
+constexpr int kWebView2DrawNativeTitlebarWindowHeight = 720;
+constexpr wchar_t kWebView2DrawNativeTitlebarHostName[] =
+    L"webview2drawnativetitlebar";
+constexpr wchar_t kWebView2DrawNativeTitlebarHtmlFolderPath[] =
     L"C:"
     L"\\Users\\sonnycalcr\\EDisk\\CppCodes\\DraftCodes\\webview2_draw_"
     L"nativetitlebar\\html";
@@ -43,9 +46,10 @@ RECT g_maximizeButtonRect{};
 bool g_hasMaximizeButtonRect = false;
 bool g_isMaximizeButtonHover = false;
 
-std::wstring GetSettingsPageUrl()
+std::wstring GetWebView2DrawNativeTitlebarPageUrl()
 {
-    return std::wstring(L"https://") + kSettingsHostName + L"/index.html";
+    return std::wstring(L"https://") + kWebView2DrawNativeTitlebarHostName +
+           L"/index.html";
 }
 
 std::string WideToUtf8(const std::wstring &value)
@@ -377,11 +381,12 @@ HRESULT OnControllerCreated(HWND hwnd, HRESULT result,
     }
 
     const HRESULT mappingResult = webview3->SetVirtualHostNameToFolderMapping(
-        kSettingsHostName, kSettingsDistFolderPath,
+        kWebView2DrawNativeTitlebarHostName,
+        kWebView2DrawNativeTitlebarHtmlFolderPath,
         COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
     if (FAILED(mappingResult))
     {
-        ShowWebViewError(hwnd, L"Failed to map the settings dist folder.",
+        ShowWebViewError(hwnd, L"Failed to map the webview2 dist folder.",
                          mappingResult);
         return mappingResult;
     }
@@ -407,10 +412,10 @@ HRESULT OnControllerCreated(HWND hwnd, HRESULT result,
     ResizeWebView(hwnd);
 
     const HRESULT navigateResult =
-        g_webview->Navigate(GetSettingsPageUrl().c_str());
+        g_webview->Navigate(GetWebView2DrawNativeTitlebarPageUrl().c_str());
     if (FAILED(navigateResult))
     {
-        ShowWebViewError(hwnd, L"Failed to navigate to the settings page.",
+        ShowWebViewError(hwnd, L"Failed to navigate to the webview2 page.",
                          navigateResult);
         return navigateResult;
     }
@@ -428,7 +433,7 @@ HRESULT OnControllerCreated(HWND hwnd, HRESULT result,
                     // 解析 msg，执行相应操作
                     json val = json::parse(WideToUtf8(msg));
                     std::string type = val.at("type").get<std::string>();
-                    /* 使 settings 窗口可拖动 */
+                    /* 使窗口可拖动 */
                     if (type == "dragStart")
                     {
                         ReleaseCapture();
@@ -500,7 +505,7 @@ HRESULT OnControllerCreated(HWND hwnd, HRESULT result,
                         }
                         else if (value == "close")
                         {
-                            ShowWindow(hwnd, SW_HIDE);
+                            PostMessage(hwnd, WM_CLOSE, 0, 0);
                         }
                     }
                     else if (type == "maximizeButtonRect")
@@ -603,7 +608,7 @@ int GetTopNcInsetForWindow(HWND hwnd)
     return captionInset + frameInset;
 }
 
-void PostSettingsWindowState(HWND hwnd)
+void PostWebView2DrawNativeTitlebarWindowState(HWND hwnd)
 {
     if (!::g_webview)
     {
@@ -627,9 +632,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
         return 0;
 
     case WM_TIMER: {
-        if (wParam == TIMER_ID_MOVE_WEBVIEW_SETTINGS)
+        if (wParam == TIMER_ID_MOVE_WEBVIEW2_DRAW_NATIVE_TITLEBAR)
         {
-            KillTimer(hwnd, TIMER_ID_MOVE_WEBVIEW_SETTINGS);
+            KillTimer(hwnd, TIMER_ID_MOVE_WEBVIEW2_DRAW_NATIVE_TITLEBAR);
             if (::g_webview)
             {
                 // 移动窗口
@@ -646,7 +651,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
             else
             {
                 // 如果 webview 还没准备好，再等一会
-                SetTimer(hwnd, TIMER_ID_MOVE_WEBVIEW_SETTINGS, 100, nullptr);
+                SetTimer(hwnd, TIMER_ID_MOVE_WEBVIEW2_DRAW_NATIVE_TITLEBAR, 100,
+                         nullptr);
             }
         }
         break;
@@ -691,7 +697,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
         if (::g_webview)
         {
             ResizeWebView(hwnd);
-            PostSettingsWindowState(hwnd);
+            PostWebView2DrawNativeTitlebarWindowState(hwnd);
         }
         break;
     }
@@ -826,7 +832,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
     wc.lpfnWndProc = WndProc;
     wc.hInstance = instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.lpszClassName = kWindowClassName;
+    wc.lpszClassName = kWebView2DrawNativeTitlebarWindowClassName;
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
     if (!RegisterClassExW(&wc))
     {
@@ -834,18 +840,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         return 1;
     }
 
-    g_hwnd = CreateWindowExW( //
-        WS_EX_DLGMODALFRAME,  //
-        kWindowClassName,     //
-        kWindowTitle,         //
-        WS_OVERLAPPEDWINDOW,  //
-        CW_USEDEFAULT,        //
-        CW_USEDEFAULT,        //
-        kWindowWidth,         //
-        kWindowHeight,        //
-        nullptr,              //
-        nullptr,              //
-        instance,             //
+    g_hwnd = CreateWindowExW(                       //
+        WS_EX_DLGMODALFRAME,                        //
+        kWebView2DrawNativeTitlebarWindowClassName, //
+        kWebView2DrawNativeTitlebarWindowTitle,     //
+        WS_OVERLAPPEDWINDOW,                        //
+        CW_USEDEFAULT,                              //
+        CW_USEDEFAULT,                              //
+        kWebView2DrawNativeTitlebarWindowWidth,     //
+        kWebView2DrawNativeTitlebarWindowHeight,    //
+        nullptr,                                    //
+        nullptr,                                    //
+        instance,                                   //
         nullptr);
     if (!g_hwnd)
     {
@@ -874,7 +880,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
     ShowWindow(g_hwnd, showCommand);
     UpdateWindow(g_hwnd);
 
-    SetTimer(g_hwnd, TIMER_ID_MOVE_WEBVIEW_SETTINGS, 200, nullptr);
+    SetTimer(g_hwnd, TIMER_ID_MOVE_WEBVIEW2_DRAW_NATIVE_TITLEBAR, 200, nullptr);
 
     MSG msg{};
     while (GetMessageW(&msg, nullptr, 0, 0) > 0)
