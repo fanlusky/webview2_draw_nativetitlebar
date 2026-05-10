@@ -1,3 +1,6 @@
-# Win32WebviewTemplate
+# Webview2 Draw Native Titlebar
 
-![](https://s2.loli.net/2025/04/07/k1zgR2JsnABdHZp.png)
+Use webview2 to draw a native titlebar and custom titlebar buttons.
+
+- Support snap layouts when cursor is in the maximized window controls area.
+- Native rounded corners and shadows from Windows 11 are included.
